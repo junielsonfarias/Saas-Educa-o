@@ -1,0 +1,2004 @@
+// Schema Prisma - Sistema de Gestão Escolar Municipal
+// Baseado nos diagramas ER documentados
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// MÓDULO: ENDEREÇAMENTO
+// ==========================================
+
+model State {
+  id       String @id @default(uuid())
+  name     String
+  uf       String @unique @db.VarChar(2)
+  ibgeCode Int    @unique
+
+  cities    City[]
+  addresses Address[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("states")
+}
+
+model City {
+  id       String @id @default(uuid())
+  stateId  String
+  name     String
+  ibgeCode Int    @unique
+
+  state         State          @relation(fields: [stateId], references: [id])
+  neighborhoods Neighborhood[]
+  addresses     Address[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([stateId])
+  @@map("cities")
+}
+
+model Neighborhood {
+  id     String @id @default(uuid())
+  cityId String
+  name   String
+
+  city      City      @relation(fields: [cityId], references: [id])
+  streets   Street[]
+  addresses Address[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([cityId])
+  @@map("neighborhoods")
+}
+
+enum StreetType {
+  RUA
+  AVENIDA
+  TRAVESSA
+  ALAMEDA
+  PRACA
+  RODOVIA
+  ESTRADA
+  OUTROS
+}
+
+model Street {
+  id             String     @id @default(uuid())
+  neighborhoodId String
+  name           String
+  streetType     StreetType @default(RUA)
+
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+  addresses    Address[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([neighborhoodId])
+  @@map("streets")
+}
+
+enum ZoneType {
+  URBANA
+  RURAL
+}
+
+model Address {
+  id             String    @id @default(uuid())
+  personId       String
+  postalCode     String    @db.VarChar(8)
+  stateId        String
+  cityId         String
+  neighborhoodId String?
+  streetId       String?
+  number         String?
+  complement     String?
+  zoneType       ZoneType  @default(URBANA)
+  isPrimary      Boolean   @default(false)
+
+  person       Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  state        State        @relation(fields: [stateId], references: [id])
+  city         City         @relation(fields: [cityId], references: [id])
+  neighborhood Neighborhood? @relation(fields: [neighborhoodId], references: [id])
+  street       Street?      @relation(fields: [streetId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([personId])
+  @@index([postalCode])
+  @@map("addresses")
+}
+
+// ==========================================
+// MÓDULO: PESSOAS
+// ==========================================
+
+enum Gender {
+  MASCULINO
+  FEMININO
+  OUTRO
+  NAO_INFORMADO
+}
+
+model Person {
+  id            String    @id @default(uuid())
+  name          String
+  cpf           String?   @unique @db.VarChar(11)
+  birthDate     DateTime?
+  gender        Gender    @default(NAO_INFORMADO)
+  rg            String?
+  rgIssuer      String?
+  rgIssueDate   DateTime?
+  email         String?
+  phone         String?
+  mobilePhone   String?
+  photoUrl      String?
+  nationalityId String?
+  raceColorId   String?
+  religionId    String?
+
+  nationality Nationality? @relation(fields: [nationalityId], references: [id])
+  raceColor   RaceColor?   @relation(fields: [raceColorId], references: [id])
+  religion    Religion?    @relation(fields: [religionId], references: [id])
+
+  addresses          Address[]
+  personDisabilities PersonDisability[]
+  student            Student?
+  teacher            Teacher?
+  guardian           Guardian?
+  user               User?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([cpf])
+  @@index([name])
+  @@fulltext([name])
+  @@map("persons")
+}
+
+model Nationality {
+  id   String @id @default(uuid())
+  name String @unique
+
+  persons Person[]
+
+  createdAt DateTime @default(now())
+
+  @@map("nationalities")
+}
+
+model RaceColor {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+
+  persons Person[]
+
+  createdAt DateTime @default(now())
+
+  @@map("race_colors")
+}
+
+model Religion {
+  id   String @id @default(uuid())
+  name String @unique
+
+  persons Person[]
+
+  createdAt DateTime @default(now())
+
+  @@map("religions")
+}
+
+model DisabilityType {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+
+  personDisabilities PersonDisability[]
+
+  createdAt DateTime @default(now())
+
+  @@map("disability_types")
+}
+
+model PersonDisability {
+  id               String  @id @default(uuid())
+  personId         String
+  disabilityTypeId String
+  observations     String?
+
+  person         Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  disabilityType DisabilityType @relation(fields: [disabilityTypeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([personId])
+  @@map("person_disabilities")
+}
+
+// ==========================================
+// MÓDULO: INSTITUIÇÃO E ESCOLA
+// ==========================================
+
+model Institution {
+  id       String  @id @default(uuid())
+  name     String
+  cnpj     String  @unique @db.VarChar(14)
+  email    String
+  phone    String
+  website  String?
+  logoUrl  String?
+  settings Json?
+
+  schools            School[]
+  users              User[]
+  courses            Course[]
+  evaluationRules    EvaluationRule[]
+  roundingTables     RoundingTable[]
+  averageFormulas    AverageFormula[]
+  occurrenceTypes    OccurrenceType[]
+  transferTypes      TransferType[]
+  dropoutTypes       DropoutType[]
+  exemptionTypes     ExemptionType[]
+  curriculumComponents CurriculumComponent[]
+  gradeLocks         GradeLock[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("institutions")
+}
+
+enum NetworkType {
+  MUNICIPAL
+  ESTADUAL
+  FEDERAL
+  PRIVADA
+  CONVENIADA
+}
+
+enum LocationType {
+  URBANA
+  RURAL
+}
+
+model School {
+  id            String       @id @default(uuid())
+  institutionId String
+  name          String
+  code          String       @unique
+  inepCode      String?      @unique
+  email         String
+  phone         String
+  networkType   NetworkType  @default(MUNICIPAL)
+  locationType  LocationType @default(URBANA)
+  isActive      Boolean      @default(true)
+  facilities    Json?
+
+  institution    Institution      @relation(fields: [institutionId], references: [id])
+  courseSchools  CourseSchool[]
+  classes        Class[]
+  schoolYears    SchoolYear[]
+  buildings      Building[]
+  infrastructures Infrastructure[]
+  enrollments    Enrollment[]
+  gradeLocks     GradeLock[]
+  userSchools    UserSchool[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([institutionId])
+  @@index([code])
+  @@map("schools")
+}
+
+model Building {
+  id       String @id @default(uuid())
+  schoolId String
+  name     String
+  code     String
+  floors   Int    @default(1)
+
+  school          School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  infrastructures Infrastructure[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([schoolId])
+  @@map("buildings")
+}
+
+model EnvironmentType {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+
+  infrastructures Infrastructure[]
+
+  createdAt DateTime @default(now())
+
+  @@map("environment_types")
+}
+
+model Infrastructure {
+  id                String  @id @default(uuid())
+  schoolId          String
+  buildingId        String?
+  environmentTypeId String
+  name              String
+  description       String?
+  areaM2            Decimal?
+  capacity          Int?
+  isActive          Boolean @default(true)
+
+  school          School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  building        Building?       @relation(fields: [buildingId], references: [id])
+  environmentType EnvironmentType @relation(fields: [environmentTypeId], references: [id])
+
+  classes         Class[]
+  classSchedules  ClassSchedule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([schoolId])
+  @@map("infrastructures")
+}
+
+enum SchoolYearStatus {
+  PLANNED
+  IN_PROGRESS
+  FINISHED
+  REOPENED
+}
+
+model SchoolYear {
+  id         String           @id @default(uuid())
+  schoolId   String
+  year       Int
+  startDate  DateTime
+  endDate    DateTime
+  status     SchoolYearStatus @default(PLANNED)
+  schoolDays Int              @default(200)
+  modules    Json
+
+  school          School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  calendars       Calendar[]
+  enrollments     Enrollment[]
+  classes         Class[]
+  slotReservations SlotReservation[]
+  transcripts     SchoolTranscript[]
+  gradeLocks      GradeLock[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([schoolId, year])
+  @@index([schoolId])
+  @@map("school_years")
+}
+
+model Calendar {
+  id           String @id @default(uuid())
+  schoolYearId String
+  name         String
+
+  schoolYear     SchoolYear      @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
+  calendarEvents CalendarEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([schoolYearId])
+  @@map("calendars")
+}
+
+enum EventCategory {
+  EXTRA_LETIVO
+  NAO_LETIVO
+  FERIADO
+  RECESSO
+  REPOSICAO
+}
+
+model EventType {
+  id            String        @id @default(uuid())
+  name          String        @unique
+  typeCategory  EventCategory
+  description   String?
+
+  calendarEvents CalendarEvent[]
+
+  createdAt DateTime @default(now())
+
+  @@map("event_types")
+}
+
+model CalendarEvent {
+  id           String        @id @default(uuid())
+  calendarId   String
+  eventTypeId  String
+  eventDate    DateTime
+  description  String?
+  countAsSchoolDay Boolean   @default(true)
+
+  calendar  Calendar  @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  eventType EventType @relation(fields: [eventTypeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([calendarId])
+  @@index([eventDate])
+  @@map("calendar_events")
+}
+
+// ==========================================
+// MÓDULO: CURSOS E SÉRIES
+// ==========================================
+
+enum EducationType {
+  EDUCACAO_INFANTIL
+  ENSINO_FUNDAMENTAL
+  ENSINO_MEDIO
+  EJA
+  PROFISSIONALIZANTE
+  SUPERIOR
+}
+
+enum RegimeType {
+  SERIADO
+  CICLOS
+  MODULAR
+}
+
+model EducationLevel {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+
+  courses  Course[]
+  teachers Teacher[]
+
+  createdAt DateTime @default(now())
+
+  @@map("education_levels")
+}
+
+model Course {
+  id                    String        @id @default(uuid())
+  institutionId         String
+  name                  String
+  code                  String        @unique
+  educationType         EducationType
+  regimeType            RegimeType
+  educationLevelId      String
+  stagesQuantity        Int
+  totalHours            Decimal
+  hourFaultValue        Decimal
+  useStandardSchoolYear Boolean       @default(true)
+
+  institution      Institution             @relation(fields: [institutionId], references: [id])
+  educationLevel   EducationLevel          @relation(fields: [educationLevelId], references: [id])
+  courseSchools    CourseSchool[]
+  grades           Grade[]
+  enrollments      Enrollment[]
+  classes          Class[]
+  teacherCourses   TeacherCourse[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([institutionId])
+  @@map("courses")
+}
+
+model CourseSchool {
+  id       String  @id @default(uuid())
+  courseId String
+  schoolId String
+  isActive Boolean @default(true)
+
+  course Course @relation(fields: [courseId], references: [id])
+  school School @relation(fields: [schoolId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([courseId, schoolId])
+  @@index([schoolId])
+  @@map("course_schools")
+}
+
+model Grade {
+  id               String  @id @default(uuid())
+  courseId         String
+  name             String
+  stageNumber      Int
+  evaluationRuleId String?
+  workload         Decimal
+
+  course                     Course                       @relation(fields: [courseId], references: [id])
+  evaluationRule             EvaluationRule?              @relation(fields: [evaluationRuleId], references: [id])
+  gradeSchools               GradeSchool[]
+  classes                    Class[]
+  enrollments                Enrollment[]
+  curriculumComponentGrades  CurriculumComponentGrade[]
+  enrollmentSequencesFrom    EnrollmentSequence[]         @relation("SequenceFrom")
+  enrollmentSequencesTo      EnrollmentSequence[]         @relation("SequenceTo")
+  slotReservations           SlotReservation[]
+  externalTranscripts        ExternalTranscript[]
+  transcripts                SchoolTranscript[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseId, stageNumber])
+  @@index([courseId])
+  @@map("grades")
+}
+
+model GradeSchool {
+  id                       String  @id @default(uuid())
+  gradeId                  String
+  schoolId                 String
+  workload                 Decimal?
+  useStandardWorkload      Boolean @default(true)
+  blockEnrollmentWhenFull  Boolean @default(false)
+  blockNewClassBeforeFull  Boolean @default(false)
+  customSettings           Json?
+
+  grade  Grade  @relation(fields: [gradeId], references: [id])
+  school School @relation(fields: [schoolId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([gradeId, schoolId])
+  @@map("grade_schools")
+}
+
+enum CurriculumBase {
+  BASE_NACIONAL_COMUM
+  BASE_DIVERSIFICADA
+  BASE_PROFISSIONAL
+  ART_33_RELIGIOSO
+}
+
+model KnowledgeArea {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+
+  curriculumComponents      CurriculumComponent[]
+  transcriptKnowledgeAreas  TranscriptKnowledgeArea[]
+
+  createdAt DateTime @default(now())
+
+  @@map("knowledge_areas")
+}
+
+model CurriculumComponent {
+  id              String         @id @default(uuid())
+  institutionId   String
+  name            String
+  shortName       String
+  curriculumBase  CurriculumBase
+  knowledgeAreaId String
+  inepCode        String?
+  displayOrder    Int            @default(0)
+
+  institution                Institution                   @relation(fields: [institutionId], references: [id])
+  knowledgeArea              KnowledgeArea                 @relation(fields: [knowledgeAreaId], references: [id])
+  curriculumComponentGrades  CurriculumComponentGrade[]
+  componentExemptions        ComponentExemption[]
+  teacherComponents          TeacherCurriculumComponent[]
+  classSchedules             ClassSchedule[]
+  teacherClasses             TeacherClass[]
+  studentGrades              StudentGrade[]
+  transcriptComponents       TranscriptComponent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([institutionId])
+  @@map("curriculum_components")
+}
+
+model CurriculumComponentGrade {
+  id                     String  @id @default(uuid())
+  curriculumComponentId  String
+  gradeId                String
+  workload               Decimal?
+  isMandatory            Boolean @default(true)
+  displayOrder           Int     @default(0)
+
+  curriculumComponent CurriculumComponent @relation(fields: [curriculumComponentId], references: [id])
+  grade               Grade               @relation(fields: [gradeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([curriculumComponentId, gradeId])
+  @@index([gradeId])
+  @@map("curriculum_component_grades")
+}
+
+model ExemptionType {
+  id            String @id @default(uuid())
+  institutionId String
+  name          String
+  description   String?
+
+  institution         Institution          @relation(fields: [institutionId], references: [id])
+  componentExemptions ComponentExemption[]
+
+  createdAt DateTime @default(now())
+
+  @@map("exemption_types")
+}
+
+// Continua na próxima parte...
+
+// ==========================================
+// MÓDULO: ALUNOS E MATRÍCULAS (continuação)
+// ==========================================
+
+enum RelationshipType {
+  PAI
+  MAE
+  AVOS
+  TIOS
+  RESPONSAVEL_LEGAL
+  OUTROS
+}
+
+model Guardian {
+  id                    String           @id @default(uuid())
+  personId              String           @unique
+  relationshipType      RelationshipType
+  isPrimary             Boolean          @default(false)
+  financialResponsible  Boolean          @default(false)
+
+  person           Person            @relation(fields: [personId], references: [id])
+  studentGuardians StudentGuardian[]
+
+  createdAt DateTime @default(now())
+
+  @@map("guardians")
+}
+
+model Student {
+  id            String  @id @default(uuid())
+  personId      String  @unique
+  inepCode      String? @unique
+  studentCode   String  @unique
+  photoUrl      String?
+  medicalRecord Json?
+  housingInfo   Json?
+  projects      Json?
+  uniformSizes  Json?
+
+  person              Person               @relation(fields: [personId], references: [id])
+  studentGuardians    StudentGuardian[]
+  enrollments         Enrollment[]
+  externalTranscripts ExternalTranscript[]
+  slotReservations    SlotReservationStudent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([inepCode])
+  @@index([studentCode])
+  @@map("students")
+}
+
+model StudentGuardian {
+  id         String @id @default(uuid())
+  studentId  String
+  guardianId String
+
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian Guardian @relation(fields: [guardianId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, guardianId])
+  @@index([guardianId])
+  @@map("student_guardians")
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  TRANSFERRED
+  DROPOUT
+  CANCELLED
+  ON_HOLD
+  COMPLETED
+  RESERVED
+  CONFIRMED
+  EXPIRED
+}
+
+enum Shift {
+  MORNING
+  AFTERNOON
+  NIGHT
+  FULL_TIME
+}
+
+model Enrollment {
+  id             String           @id @default(uuid())
+  studentId      String
+  courseId       String
+  gradeId        String
+  schoolYearId   String
+  schoolId       String
+  enrollmentCode String           @unique
+  enrollmentDate DateTime
+  status         EnrollmentStatus @default(ACTIVE)
+  shift          Shift
+  customData     Json?
+
+  student               Student                  @relation(fields: [studentId], references: [id])
+  course                Course                   @relation(fields: [courseId], references: [id])
+  grade                 Grade                    @relation(fields: [gradeId], references: [id])
+  schoolYear            SchoolYear               @relation(fields: [schoolYearId], references: [id])
+  school                School                   @relation(fields: [schoolId], references: [id])
+  statusHistory         EnrollmentStatusHistory[]
+  transfers             Transfer[]
+  dropouts              Dropout[]
+  occurrences           DisciplinaryOccurrence[]
+  componentExemptions   ComponentExemption[]
+  classEnrollments      ClassEnrollment[]
+  studentGrades         StudentGrade[]
+  schoolTranscripts     SchoolTranscript[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId])
+  @@index([schoolYearId])
+  @@index([status])
+  @@map("enrollments")
+}
+
+model EnrollmentStatusHistory {
+  id              String           @id @default(uuid())
+  enrollmentId    String
+  previousStatus  EnrollmentStatus
+  newStatus       EnrollmentStatus
+  changeDate      DateTime
+  reason          String?
+  changedByUserId String
+  observations    String?
+
+  enrollment     Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  changedByUser  User       @relation(fields: [changedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([enrollmentId])
+  @@map("enrollment_status_history")
+}
+
+model TransferType {
+  id            String @id @default(uuid())
+  institutionId String
+  name          String
+  description   String?
+
+  institution Institution @relation(fields: [institutionId], references: [id])
+  transfers   Transfer[]
+
+  createdAt DateTime @default(now())
+
+  @@map("transfer_types")
+}
+
+model Transfer {
+  id                 String   @id @default(uuid())
+  enrollmentId       String
+  transferTypeId     String
+  transferDate       DateTime
+  destinationSchool  String?
+  reason             String?
+  authorizedByUserId String
+  isReversed         Boolean  @default(false)
+
+  enrollment       Enrollment   @relation(fields: [enrollmentId], references: [id])
+  transferType     TransferType @relation(fields: [transferTypeId], references: [id])
+  authorizedByUser User         @relation("TransferAuthorizedBy", fields: [authorizedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([enrollmentId])
+  @@map("transfers")
+}
+
+model DropoutType {
+  id            String @id @default(uuid())
+  institutionId String
+  name          String
+  description   String?
+
+  institution Institution @relation(fields: [institutionId], references: [id])
+  dropouts    Dropout[]
+
+  createdAt DateTime @default(now())
+
+  @@map("dropout_types")
+}
+
+model Dropout {
+  id            String   @id @default(uuid())
+  enrollmentId  String
+  dropoutTypeId String
+  dropoutDate   DateTime
+  reason        String?
+  isReversed    Boolean  @default(false)
+
+  enrollment  Enrollment  @relation(fields: [enrollmentId], references: [id])
+  dropoutType DropoutType @relation(fields: [dropoutTypeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([enrollmentId])
+  @@map("dropouts")
+}
+
+model OccurrenceType {
+  id              String @id @default(uuid())
+  institutionId   String
+  name            String
+  description     String?
+  maxOccurrences  Int?
+
+  institution           Institution              @relation(fields: [institutionId], references: [id])
+  occurrences           DisciplinaryOccurrence[]
+
+  createdAt DateTime @default(now())
+
+  @@map("occurrence_types")
+}
+
+model DisciplinaryOccurrence {
+  id                 String   @id @default(uuid())
+  enrollmentId       String
+  occurrenceTypeId   String
+  occurrenceDate     DateTime
+  description        String
+  actionTaken        String?
+  registeredByUserId String
+  notifiedGuardian   Boolean  @default(false)
+
+  enrollment       Enrollment      @relation(fields: [enrollmentId], references: [id])
+  occurrenceType   OccurrenceType  @relation(fields: [occurrenceTypeId], references: [id])
+  registeredByUser User            @relation("OccurrenceRegisteredBy", fields: [registeredByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([enrollmentId])
+  @@map("disciplinary_occurrences")
+}
+
+model ComponentExemption {
+  id                    String   @id @default(uuid())
+  enrollmentId          String
+  curriculumComponentId String
+  exemptionTypeId       String
+  exemptionDate         DateTime
+  justification         String
+
+  enrollment          Enrollment          @relation(fields: [enrollmentId], references: [id])
+  curriculumComponent CurriculumComponent @relation(fields: [curriculumComponentId], references: [id])
+  exemptionType       ExemptionType       @relation(fields: [exemptionTypeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([enrollmentId, curriculumComponentId])
+  @@map("component_exemptions")
+}
+
+// ==========================================
+// MÓDULO: TURMAS E ENTURMAÇÃO
+// ==========================================
+
+model ClassType {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+
+  classes Class[]
+
+  createdAt DateTime @default(now())
+
+  @@map("class_types")
+}
+
+model Class {
+  id              String  @id @default(uuid())
+  schoolId        String
+  courseId        String
+  gradeId         String
+  schoolYearId    String
+  name            String
+  code            String  @unique
+  shift           Shift
+  maxStudents     Int
+  classroomId     String?
+  classTypeId     String
+  reportTemplateId String?
+  isActive        Boolean @default(true)
+  isMultiGrade    Boolean @default(false)
+  multiGrades     Json?
+
+  school               School              @relation(fields: [schoolId], references: [id])
+  course               Course              @relation(fields: [courseId], references: [id])
+  grade                Grade               @relation(fields: [gradeId], references: [id])
+  schoolYear           SchoolYear          @relation(fields: [schoolYearId], references: [id])
+  classroom            Infrastructure?     @relation(fields: [classroomId], references: [id])
+  classType            ClassType           @relation(fields: [classTypeId], references: [id])
+  classEnrollments     ClassEnrollment[]
+  classSchedules       ClassSchedule[]
+  teacherClasses       TeacherClass[]
+  studentGrades        StudentGrade[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([schoolId])
+  @@index([schoolYearId])
+  @@index([code])
+  @@map("classes")
+}
+
+model ClassEnrollment {
+  id             String    @id @default(uuid())
+  enrollmentId   String
+  classId        String
+  enrollmentDate DateTime
+  withdrawalDate DateTime?
+  sequenceNumber Int
+  isActive       Boolean   @default(true)
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id])
+  class      Class      @relation(fields: [classId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([enrollmentId, classId])
+  @@index([classId])
+  @@map("class_enrollments")
+}
+
+model EnrollmentSequence {
+  id            String  @id @default(uuid())
+  gradeId       String
+  nextGradeId   String
+  courseId      String?
+  nextCourseId  String?
+  isActive      Boolean @default(true)
+
+  grade       Grade  @relation("SequenceFrom", fields: [gradeId], references: [id])
+  nextGrade   Grade  @relation("SequenceTo", fields: [nextGradeId], references: [id])
+  course      Course? @relation("CourseSequenceFrom", fields: [courseId], references: [id])
+  nextCourse  Course? @relation("CourseSequenceTo", fields: [nextCourseId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([gradeId, nextGradeId])
+  @@map("enrollment_sequences")
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model ClassSchedule {
+  id                    String    @id @default(uuid())
+  classId               String
+  curriculumComponentId String
+  teacherId             String?
+  dayOfWeek             DayOfWeek
+  startTime             DateTime  @db.Time
+  endTime               DateTime  @db.Time
+  classroomId           String?
+  isActive              Boolean   @default(true)
+
+  class               Class                @relation(fields: [classId], references: [id])
+  curriculumComponent CurriculumComponent  @relation(fields: [curriculumComponentId], references: [id])
+  teacher             Teacher?             @relation(fields: [teacherId], references: [id])
+  classroom           Infrastructure?      @relation(fields: [classroomId], references: [id])
+  substitutions       TeacherSubstitution[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classId])
+  @@index([teacherId])
+  @@map("class_schedules")
+}
+
+enum SlotReservationStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  CONVERTED
+}
+
+model SlotReservation {
+  id             String                 @id @default(uuid())
+  schoolYearId   String
+  gradeId        String
+  reservedSlots  Int
+  filledSlots    Int                    @default(0)
+  status         SlotReservationStatus  @default(PENDING)
+  reservationDate DateTime
+  expirationDate DateTime
+
+  schoolYear SchoolYear               @relation(fields: [schoolYearId], references: [id])
+  grade      Grade                    @relation(fields: [gradeId], references: [id])
+  students   SlotReservationStudent[]
+
+  createdAt DateTime @default(now())
+
+  @@index([schoolYearId])
+  @@map("slot_reservations")
+}
+
+model SlotReservationStudent {
+  id                String                 @id @default(uuid())
+  slotReservationId String
+  studentId         String
+  position          Int
+  status            SlotReservationStatus  @default(PENDING)
+  requestDate       DateTime
+  confirmationDate  DateTime?
+  protocolNumber    String                 @unique
+
+  slotReservation SlotReservation @relation(fields: [slotReservationId], references: [id])
+  student         Student         @relation(fields: [studentId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([slotReservationId])
+  @@index([studentId])
+  @@map("slot_reservation_students")
+}
+
+// Continuação na próxima parte (Avaliação e Professores)...
+
+// ==========================================
+// MÓDULO: AVALIAÇÃO E NOTAS
+// ==========================================
+
+enum GradeSystemType {
+  NUMERIC
+  CONCEPTUAL
+}
+
+enum ProgressionType {
+  CONTINUED
+  NON_CONTINUED_GRADE_ATTENDANCE
+  NON_CONTINUED_GRADE_ONLY
+  NON_CONTINUED_MANUAL
+}
+
+enum DescriptiveReportConfig {
+  MANDATORY
+  OPTIONAL
+  NONE
+}
+
+enum AttendanceTracking {
+  PER_COMPONENT
+  GENERAL
+}
+
+model EvaluationRule {
+  id                           String                   @id @default(uuid())
+  institutionId                String
+  name                         String
+  gradeSystemType              GradeSystemType
+  roundingTableId              String?
+  progressionType              ProgressionType
+  minimumGradeApproval         Decimal
+  minimumGradeFinalExam        Decimal?
+  averageFormulaId             String
+  recoveryFormulaId            String?
+  minimumAttendancePercentage  Decimal
+  maxGrade                     Decimal
+  minGrade                     Decimal
+  maxFinalExamGrade            Decimal?
+  decimalPlaces                Int                      @default(2)
+  maxDependenciesPerEnrollment Int?
+  maxDependencyEnrollments     Int?
+  automaticFail                Boolean                  @default(false)
+  useGeneralGradePerStage      Boolean                  @default(false)
+  allowComponentsPerStage      Boolean                  @default(false)
+  approveByAverageOfComponents Boolean                  @default(false)
+  allowParallelRecovery        Boolean                  @default(false)
+  parallelRecoveryConfig       Json?
+  descriptiveReportConfig      DescriptiveReportConfig  @default(OPTIONAL)
+  attendanceTracking           AttendanceTracking       @default(PER_COMPONENT)
+
+  institution      Institution      @relation(fields: [institutionId], references: [id])
+  roundingTable    RoundingTable?   @relation(fields: [roundingTableId], references: [id])
+  averageFormula   AverageFormula   @relation("AverageFormula", fields: [averageFormulaId], references: [id])
+  recoveryFormula  AverageFormula?  @relation("RecoveryFormula", fields: [recoveryFormulaId], references: [id])
+  grades           Grade[]
+  conceptualGrades ConceptualGrade[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([institutionId])
+  @@map("evaluation_rules")
+}
+
+model RoundingTable {
+  id            String          @id @default(uuid())
+  institutionId String
+  name          String
+  gradeType     GradeSystemType
+  roundingRules Json
+
+  institution     Institution      @relation(fields: [institutionId], references: [id])
+  evaluationRules EvaluationRule[]
+
+  createdAt DateTime @default(now())
+
+  @@map("rounding_tables")
+}
+
+model AverageFormula {
+  id            String @id @default(uuid())
+  institutionId String
+  name          String
+  formula       String
+  description   String?
+  variables     Json?
+
+  institution            Institution      @relation(fields: [institutionId], references: [id])
+  evaluationRulesAverage EvaluationRule[] @relation("AverageFormula")
+  evaluationRulesRecovery EvaluationRule[] @relation("RecoveryFormula")
+
+  createdAt DateTime @default(now())
+
+  @@map("average_formulas")
+}
+
+model ConceptualGrade {
+  id                 String  @id @default(uuid())
+  evaluationRuleId   String
+  concept            String
+  description        String
+  equivalentMinValue Decimal
+  equivalentMaxValue Decimal
+  displayOrder       Int
+
+  evaluationRule EvaluationRule @relation(fields: [evaluationRuleId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([evaluationRuleId])
+  @@map("conceptual_grades")
+}
+
+enum GradeStatus {
+  IN_PROGRESS
+  APPROVED
+  FAILED
+  EXAM
+  RECOVERY
+  EXEMPT
+}
+
+model StudentGrade {
+  id                    String      @id @default(uuid())
+  enrollmentId          String
+  classId               String
+  curriculumComponentId String
+  stageNumber           Int
+  gradeValue            Decimal?
+  recoveryGrade         Decimal?
+  parallelRecoveryGrade Decimal?
+  finalExamGrade        Decimal?
+  calculatedAverage     Decimal?
+  finalAverage          Decimal?
+  absences              Int         @default(0)
+  justifiedAbsences     Int         @default(0)
+  totalClasses          Int         @default(0)
+  attendancePercentage  Decimal?
+  descriptiveReport     String?
+  gradeStatus           GradeStatus @default(IN_PROGRESS)
+  extraData             Json?
+  isLocked              Boolean     @default(false)
+  registeredByUserId    String
+  updatedByUserId       String?
+
+  enrollment          Enrollment        @relation(fields: [enrollmentId], references: [id])
+  class               Class             @relation(fields: [classId], references: [id])
+  curriculumComponent CurriculumComponent @relation(fields: [curriculumComponentId], references: [id])
+  registeredByUser    User              @relation("GradeRegisteredBy", fields: [registeredByUserId], references: [id])
+  updatedByUser       User?             @relation("GradeUpdatedBy", fields: [updatedByUserId], references: [id])
+  history             GradeHistory[]
+  calculationLogs     GradeCalculationLog[]
+
+  registeredAt DateTime  @default(now())
+  updatedAt    DateTime? @updatedAt
+
+  @@unique([enrollmentId, classId, curriculumComponentId, stageNumber])
+  @@index([enrollmentId])
+  @@index([classId])
+  @@map("student_grades")
+}
+
+model GradeHistory {
+  id              String   @id @default(uuid())
+  studentGradeId  String
+  fieldName       String
+  oldValue        String?
+  newValue        String?
+  changedByUserId String
+  changeReason    String?
+  ipAddress       String?
+  metadata        Json?
+
+  studentGrade  StudentGrade @relation(fields: [studentGradeId], references: [id], onDelete: Cascade)
+  changedByUser User         @relation(fields: [changedByUserId], references: [id])
+
+  changedAt DateTime @default(now())
+
+  @@index([studentGradeId])
+  @@map("grade_history")
+}
+
+model GradeCalculationLog {
+  id                 String   @id @default(uuid())
+  studentGradeId     String
+  formulaUsed        String
+  inputValues        Json
+  result             Decimal
+  calculationDetails String?
+
+  studentGrade StudentGrade @relation(fields: [studentGradeId], references: [id], onDelete: Cascade)
+
+  calculatedAt DateTime @default(now())
+
+  @@index([studentGradeId])
+  @@map("grade_calculation_logs")
+}
+
+enum FinalStatus {
+  APPROVED
+  FAILED_GRADE
+  FAILED_ATTENDANCE
+  FAILED_BOTH
+  TRANSFERRED
+  DROPOUT
+  IN_PROGRESS
+}
+
+model SchoolTranscript {
+  id                    String      @id @default(uuid())
+  enrollmentId          String
+  schoolYearId          String
+  gradeId               String
+  year                  Int
+  schoolId              String
+  schoolName            String
+  courseName            String
+  gradeName             String
+  componentsData        Json
+  gradesData            Json
+  attendanceData        Json
+  extraCurricular       Json?
+  finalAverage          Decimal?
+  attendancePercentage  Decimal?
+  finalStatus           FinalStatus
+  observations          String?
+  schoolObservations    String?
+  processed             Boolean     @default(false)
+  processingDate        DateTime?
+  processedByUserId     String?
+  isExternal            Boolean     @default(false)
+  closeByKnowledgeArea  Boolean     @default(false)
+  knowledgeAreasData    Json?
+  documentNumber        String?
+  bookNumber            String?
+  pageNumber            String?
+  registrationNumber    String?
+
+  enrollment        Enrollment                  @relation(fields: [enrollmentId], references: [id])
+  schoolYear        SchoolYear                  @relation(fields: [schoolYearId], references: [id])
+  grade             Grade                       @relation(fields: [gradeId], references: [id])
+  processedByUser   User?                       @relation(fields: [processedByUserId], references: [id])
+  transcriptComponents TranscriptComponent[]
+  transcriptKnowledgeAreas TranscriptKnowledgeArea[]
+  approvals         TranscriptApproval[]
+  printLogs         TranscriptPrintLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([enrollmentId, schoolYearId])
+  @@index([enrollmentId])
+  @@map("school_transcripts")
+}
+
+model TranscriptComponent {
+  id                    String      @id @default(uuid())
+  transcriptId          String
+  curriculumComponentId String
+  componentName         String
+  componentCode         String?
+  knowledgeAreaId       String?
+  knowledgeAreaName     String?
+  workload              Decimal?
+  gradeStage1           Decimal?
+  gradeStage2           Decimal?
+  gradeStage3           Decimal?
+  gradeStage4           Decimal?
+  recoveryGrade         Decimal?
+  finalExamGrade        Decimal?
+  finalAverage          Decimal?
+  absences              Int?
+  totalClasses          Int?
+  attendancePercentage  Decimal?
+  status                GradeStatus
+  descriptiveReport     String?
+  displayOrder          Int
+
+  transcript          SchoolTranscript     @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  curriculumComponent CurriculumComponent  @relation(fields: [curriculumComponentId], references: [id])
+
+  @@index([transcriptId])
+  @@map("transcript_components")
+}
+
+model TranscriptKnowledgeArea {
+  id                   String  @id @default(uuid())
+  transcriptId         String
+  knowledgeAreaId      String
+  areaName             String
+  components           Json
+  areaAverage          Decimal?
+  totalAbsences        Int?
+  totalClasses         Int?
+  attendancePercentage Decimal?
+  displayOrder         Int
+
+  transcript    SchoolTranscript @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  knowledgeArea KnowledgeArea    @relation(fields: [knowledgeAreaId], references: [id])
+
+  @@index([transcriptId])
+  @@map("transcript_knowledge_areas")
+}
+
+model ExternalTranscript {
+  id                    String      @id @default(uuid())
+  studentId             String
+  previousSchoolName    String
+  previousSchoolCity    String
+  previousSchoolState   String
+  previousSchoolInepCode String?
+  year                  Int
+  equivalentGradeId     String
+  gradeName             String
+  componentsData        Json
+  gradesData            Json
+  finalAverage          Decimal?
+  finalStatus           FinalStatus
+  observations          String?
+  documentUrl           String?
+  documentType          String?
+  verified              Boolean     @default(false)
+  verificationDate      DateTime?
+  verifiedByUserId      String?
+
+  student         Student @relation(fields: [studentId], references: [id])
+  equivalentGrade Grade   @relation(fields: [equivalentGradeId], references: [id])
+  verifiedByUser  User?   @relation(fields: [verifiedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId])
+  @@map("external_transcripts")
+}
+
+model TranscriptApproval {
+  id              String   @id @default(uuid())
+  transcriptId    String
+  approvedByUserId String
+  approvalDate    DateTime
+  approvalNotes   String?
+  digitalSignature String?
+
+  transcript     SchoolTranscript @relation(fields: [transcriptId], references: [id])
+  approvedByUser User             @relation(fields: [approvedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([transcriptId])
+  @@map("transcript_approvals")
+}
+
+model TranscriptPrintLog {
+  id             String   @id @default(uuid())
+  transcriptId   String
+  printedByUserId String
+  printDate      DateTime
+  ipAddress      String
+  copyNumber     Int
+  printPurpose   String
+
+  transcript     SchoolTranscript @relation(fields: [transcriptId], references: [id])
+  printedByUser  User             @relation(fields: [printedByUserId], references: [id])
+
+  @@index([transcriptId])
+  @@map("transcript_print_logs")
+}
+
+model GradeLock {
+  id            String @id @default(uuid())
+  institutionId String?
+  schoolId      String?
+  schoolYearId  String
+  stageNumber   Int?
+  startDate     DateTime
+  endDate       DateTime
+  isActive      Boolean  @default(true)
+
+  institution Institution? @relation(fields: [institutionId], references: [id])
+  school      School?      @relation(fields: [schoolId], references: [id])
+  schoolYear  SchoolYear   @relation(fields: [schoolYearId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([schoolYearId])
+  @@index([schoolId])
+  @@map("grade_locks")
+}
+
+// ==========================================
+// MÓDULO: PROFESSORES E SERVIDORES
+// ==========================================
+
+enum EmploymentType {
+  EFETIVO
+  CONTRATADO
+  TEMPORARIO
+  SUBSTITUTO
+  VOLUNTARIO
+}
+
+model Teacher {
+  id                 String         @id @default(uuid())
+  personId           String         @unique
+  registrationNumber String         @unique
+  employmentType     EmploymentType
+  totalWorkload      Decimal
+  educationLevelId   String
+  isActive           Boolean        @default(true)
+
+  person                    Person                     @relation(fields: [personId], references: [id])
+  educationLevel            EducationLevel             @relation(fields: [educationLevelId], references: [id])
+  functionAssignments       TeacherFunctionAssignment[]
+  qualifications            TeacherQualification[]
+  teacherComponents         TeacherCurriculumComponent[]
+  teacherCourses            TeacherCourse[]
+  teacherClasses            TeacherClass[]
+  workloadAllocations       WorkloadAllocation[]
+  absences                  TeacherAbsence[]
+  leaves                    TeacherLeave[]
+  substitutionsAsAbsent     TeacherSubstitution[]      @relation("AbsentTeacher")
+  substitutionsAsSubstitute TeacherSubstitution[]      @relation("SubstituteTeacher")
+  performances              TeacherPerformance[]
+  classSchedules            ClassSchedule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([registrationNumber])
+  @@map("teachers")
+}
+
+model TeacherFunction {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+  isTeaching  Boolean @default(true)
+
+  functionAssignments TeacherFunctionAssignment[]
+
+  createdAt DateTime @default(now())
+
+  @@map("teacher_functions")
+}
+
+model TeacherFunctionAssignment {
+  id         String    @id @default(uuid())
+  teacherId  String
+  functionId String
+  startDate  DateTime
+  endDate    DateTime?
+  isActive   Boolean   @default(true)
+
+  teacher  Teacher         @relation(fields: [teacherId], references: [id])
+  function TeacherFunction @relation(fields: [functionId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([teacherId])
+  @@map("teacher_function_assignments")
+}
+
+enum DegreeType {
+  ENSINO_MEDIO
+  GRADUACAO
+  ESPECIALIZACAO
+  MESTRADO
+  DOUTORADO
+  POS_DOUTORADO
+}
+
+model TeacherQualification {
+  id              String     @id @default(uuid())
+  teacherId       String
+  degreeType      DegreeType
+  institutionName String
+  courseName      String
+  completionYear  Int
+  documentUrl     String?
+
+  teacher Teacher @relation(fields: [teacherId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([teacherId])
+  @@map("teacher_qualifications")
+}
+
+model TeacherCurriculumComponent {
+  id                    String @id @default(uuid())
+  teacherId             String
+  curriculumComponentId String
+
+  teacher             Teacher             @relation(fields: [teacherId], references: [id])
+  curriculumComponent CurriculumComponent @relation(fields: [curriculumComponentId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([teacherId, curriculumComponentId])
+  @@map("teacher_curriculum_components")
+}
+
+model TeacherCourse {
+  id        String @id @default(uuid())
+  teacherId String
+  courseId  String
+
+  teacher Teacher @relation(fields: [teacherId], references: [id])
+  course  Course  @relation(fields: [courseId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([teacherId, courseId])
+  @@map("teacher_courses")
+}
+
+model TeacherClass {
+  id                    String  @id @default(uuid())
+  teacherId             String
+  classId               String
+  curriculumComponentId String
+  isMainTeacher         Boolean @default(false)
+
+  teacher             Teacher             @relation(fields: [teacherId], references: [id])
+  class               Class               @relation(fields: [classId], references: [id])
+  curriculumComponent CurriculumComponent @relation(fields: [curriculumComponentId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([teacherId, classId, curriculumComponentId])
+  @@index([classId])
+  @@map("teacher_classes")
+}
+
+model WorkloadAllocation {
+  id             String   @id @default(uuid())
+  teacherId      String
+  schoolId       String
+  shift          Shift
+  allocatedHours Decimal
+  startDate      DateTime
+  endDate        DateTime?
+  isActive       Boolean  @default(true)
+
+  teacher Teacher @relation(fields: [teacherId], references: [id])
+  school  School  @relation(fields: [schoolId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([teacherId])
+  @@index([schoolId])
+  @@map("workload_allocations")
+}
+
+model AbsenceType {
+  id                     String  @id @default(uuid())
+  name                   String  @unique
+  description            String?
+  requiresJustification  Boolean @default(false)
+
+  teacherAbsences TeacherAbsence[]
+
+  createdAt DateTime @default(now())
+
+  @@map("absence_types")
+}
+
+model TeacherAbsence {
+  id             String    @id @default(uuid())
+  teacherId      String
+  absenceTypeId  String
+  absenceDate    DateTime
+  startTime      DateTime? @db.Time
+  endTime        DateTime? @db.Time
+  isJustified    Boolean   @default(false)
+  justification  String?
+  documentUrl    String?
+
+  teacher     Teacher     @relation(fields: [teacherId], references: [id])
+  absenceType AbsenceType @relation(fields: [absenceTypeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([teacherId])
+  @@index([absenceDate])
+  @@map("teacher_absences")
+}
+
+model LeaveReason {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+
+  teacherLeaves TeacherLeave[]
+
+  createdAt DateTime @default(now())
+
+  @@map("leave_reasons")
+}
+
+model TeacherLeave {
+  id            String   @id @default(uuid())
+  teacherId     String
+  leaveReasonId String
+  startDate     DateTime
+  endDate       DateTime
+  observations  String?
+  documentUrl   String?
+
+  teacher     Teacher     @relation(fields: [teacherId], references: [id])
+  leaveReason LeaveReason @relation(fields: [leaveReasonId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([teacherId])
+  @@map("teacher_leaves")
+}
+
+model TeacherSubstitution {
+  id                  String   @id @default(uuid())
+  absentTeacherId     String
+  substituteTeacherId String
+  classScheduleId     String
+  substitutionDate    DateTime
+  observations        String?
+
+  absentTeacher     Teacher       @relation("AbsentTeacher", fields: [absentTeacherId], references: [id])
+  substituteTeacher Teacher       @relation("SubstituteTeacher", fields: [substituteTeacherId], references: [id])
+  classSchedule     ClassSchedule @relation(fields: [classScheduleId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([absentTeacherId])
+  @@index([substituteTeacherId])
+  @@map("teacher_substitutions")
+}
+
+model TeacherPerformance {
+  id                String   @id @default(uuid())
+  teacherId         String
+  year              Int
+  semester          Int
+  evaluationText    String
+  performanceScore  Decimal?
+  evaluatedByUserId String
+  evaluationDate    DateTime
+
+  teacher        Teacher @relation(fields: [teacherId], references: [id])
+  evaluatedByUser User   @relation(fields: [evaluatedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([teacherId, year, semester])
+  @@index([teacherId])
+  @@map("teacher_performances")
+}
+
+// ==========================================
+// MÓDULO: USUÁRIOS E PERMISSÕES
+// ==========================================
+
+model User {
+  id                    String    @id @default(uuid())
+  personId              String    @unique
+  username              String    @unique
+  email                 String    @unique
+  passwordHash          String
+  userTypeId            String
+  isActive              Boolean   @default(true)
+  emailVerified         Boolean   @default(false)
+  lastLogin             DateTime?
+  failedLoginAttempts   Int       @default(0)
+  lockedUntil           DateTime?
+  twoFactorSecret       String?
+  twoFactorEnabled      Boolean   @default(false)
+
+  person                      Person                       @relation(fields: [personId], references: [id])
+  userType                    UserType                     @relation(fields: [userTypeId], references: [id])
+  userInstitutions            UserInstitution[]
+  userSchools                 UserSchool[]
+  userPermissions             UserPermission[]
+  loginHistory                LoginHistory[]
+  passwordResets              PasswordReset[]
+  sessions                    Session[]
+  auditLogs                   AuditLog[]
+  enrollmentStatusHistory     EnrollmentStatusHistory[]
+  transfersAuthorized         Transfer[]                   @relation("TransferAuthorizedBy")
+  occurrencesRegistered       DisciplinaryOccurrence[]     @relation("OccurrenceRegisteredBy")
+  gradesRegistered            StudentGrade[]               @relation("GradeRegisteredBy")
+  gradesUpdated               StudentGrade[]               @relation("GradeUpdatedBy")
+  gradeHistory                GradeHistory[]
+  transcriptsProcessed        SchoolTranscript[]
+  transcriptApprovals         TranscriptApproval[]
+  transcriptPrintLogs         TranscriptPrintLog[]
+  externalTranscriptsVerified ExternalTranscript[]
+  teacherPerformances         TeacherPerformance[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@index([username])
+  @@map("users")
+}
+
+model UserType {
+  id          String @id @default(uuid())
+  name        String @unique
+  description String?
+  level       Int
+  permissions Json?
+
+  users               User                  @relation(map: "user_type_users")
+  userTypePermissions UserTypePermission[]
+
+  createdAt DateTime @default(now())
+
+  @@map("user_types")
+}
+
+model UserInstitution {
+  id            String @id @default(uuid())
+  userId        String
+  institutionId String
+
+  user        User        @relation(fields: [userId], references: [id])
+  institution Institution @relation(fields: [institutionId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, institutionId])
+  @@map("user_institutions")
+}
+
+model UserSchool {
+  id       String @id @default(uuid())
+  userId   String
+  schoolId String
+
+  user   User   @relation(fields: [userId], references: [id])
+  school School @relation(fields: [schoolId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, schoolId])
+  @@map("user_schools")
+}
+
+model Permission {
+  id          String @id @default(uuid())
+  module      String
+  resource    String
+  action      String
+  code        String @unique
+  description String?
+
+  userTypePermissions UserTypePermission[]
+  userPermissions     UserPermission[]
+
+  createdAt DateTime @default(now())
+
+  @@map("permissions")
+}
+
+model UserTypePermission {
+  id           String @id @default(uuid())
+  userTypeId   String
+  permissionId String
+
+  userType   UserType   @relation(fields: [userTypeId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([userTypeId, permissionId])
+  @@map("user_type_permissions")
+}
+
+model UserPermission {
+  id           String  @id @default(uuid())
+  userId       String
+  permissionId String
+  isAllowed    Boolean @default(true)
+
+  user       User       @relation(fields: [userId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, permissionId])
+  @@map("user_permissions")
+}
+
+model LoginHistory {
+  id            String   @id @default(uuid())
+  userId        String
+  loginAt       DateTime @default(now())
+  ipAddress     String
+  userAgent     String
+  success       Boolean
+  failureReason String?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([loginAt])
+  @@map("login_history")
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  used      Boolean   @default(false)
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  sessionToken String   @unique
+  refreshToken String   @unique
+  expiresAt    DateTime
+  ipAddress    String
+  userAgent    String
+  isActive     Boolean  @default(true)
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([sessionToken])
+  @@map("sessions")
+}
+
+enum ActionType {
+  CREATE
+  UPDATE
+  DELETE
+  READ
+  LOGIN
+  LOGOUT
+}
+
+model AuditLog {
+  id         String     @id @default(uuid())
+  userId     String
+  entityType String
+  entityId   String?
+  actionType ActionType
+  oldData    Json?
+  newData    Json?
+  ipAddress  String
+  userAgent  String
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// Relações adicionais que faltaram
+model UserInstitution {
+  id            String @id @default(uuid())
+  userId        String
+  institutionId String
+
+  user        User        @relation(fields: [userId], references: [id])
+  institution Institution @relation(fields: [institutionId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, institutionId])
+  @@map("user_institutions")
+}
+
+model WorkloadAllocation {
+  id             String   @id @default(uuid())
+  teacherId      String
+  schoolId       String
+  shift          Shift
+  allocatedHours Decimal
+  startDate      DateTime
+  endDate        DateTime?
+  isActive       Boolean  @default(true)
+
+  teacher Teacher @relation(fields: [teacherId], references: [id])
+  school  School  @relation(fields: [schoolId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([teacherId])
+  @@index([schoolId])
+  @@map("workload_allocations")
+}
